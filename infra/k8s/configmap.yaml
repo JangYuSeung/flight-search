@@ -6,16 +6,11 @@ metadata:
   name: flight-search-config
   namespace: cloudtrip
 data:
-  # ── 실행 모드 ──
-  USE_LOCAL: "false"
-
   # ── AWS 공통 ──
   AWS_REGION: "ap-south-1"          # dev: ap-south-1 / prod: ap-northeast-2
 
   # ── DynamoDB ──
   DYNAMODB_TABLE_FLIGHTS: "flight_prices"
-  # 컨테이너 로컬 전용. EKS에서는 비워둬야 실제 AWS DynamoDB로 라우팅됨.
-  DYNAMODB_ENDPOINT: ""
 
   # ── S3 ──
   S3_BUCKET_FLIGHTS: "cloudtrip-flights-cold"

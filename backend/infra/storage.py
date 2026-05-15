@@ -158,7 +158,6 @@ def _load_from_s3(origin: str, destination: str, depart_date: str) -> Optional[l
     except s3.exceptions.NoSuchKey:
         return None
     except Exception as e:
-        # NoSuchKey가 예외 클래스로 안 잡히는 경우(moto)도 있어서 폴백
         if "NoSuchKey" in str(e) or "404" in str(e):
             return None
         print(f"[storage] S3 조회 실패: {e}")

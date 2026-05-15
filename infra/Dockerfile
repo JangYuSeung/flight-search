@@ -26,6 +26,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD curl -sf http://127.0.0.1:${PORT}/health || exit 1
 
-# EKS Pod 진입점. K8s manifest의 env로 USE_LOCAL=false, VALKEY_HOST, DYNAMODB_TABLE_FLIGHTS 등 주입.
+# EKS Pod 진입점. K8s manifest의 env로 VALKEY_HOST, DYNAMODB_TABLE_FLIGHTS, S3_BUCKET_FLIGHTS 등 주입.
 # 워커 수는 컨테이너 CPU 요청에 맞춰 ENV로 조절 (UVICORN_WORKERS 기본 2).
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT} --workers ${UVICORN_WORKERS:-2} --proxy-headers"]

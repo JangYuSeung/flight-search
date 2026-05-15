@@ -122,7 +122,7 @@ def get_flights(
         )
 
     # 응답에 노출할 출처 식별자. 라우터 내에서 한 단계씩 갱신.
-    source: str         # cache 백엔드 이름(valkey/fakeredis) / dynamodb / s3 / travelpayouts_api
+    source: str         # valkey / dynamodb / s3 / travelpayouts_api
     source_layer: str   # cache / storage / api (3단 폴백 계층)
 
     # ── 1단: Valkey/캐시 조회 ──────────────────────────────────
@@ -177,7 +177,7 @@ def get_flights(
         "destination": dest,
         "date": date,
         "time": time,
-        "source": source,              # valkey / fakeredis / dynamodb / s3 / travelpayouts_api
+        "source": source,              # valkey / dynamodb / s3 / travelpayouts_api
         "source_layer": source_layer,  # cache / storage / api  (3단 폴백 계층)
         "is_real_api": has_real_api,
         "count": len(filtered),

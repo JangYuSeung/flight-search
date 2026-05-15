@@ -11,12 +11,12 @@ import os
 import json
 from typing import Optional
 
-from infra.aws import get_redis, USE_LOCAL
+from infra.aws import get_redis
 
 CACHE_TTL = int(os.getenv("CACHE_TTL_SECONDS", "1800"))
 
-# UI에 노출할 캐시 백엔드 이름. 로컬은 fakeredis, 그 외 컨테이너/AWS는 Valkey.
-CACHE_BACKEND_NAME = "fakeredis" if USE_LOCAL else "valkey"
+# UI에 노출할 캐시 백엔드 이름. (ElastiCache for Valkey)
+CACHE_BACKEND_NAME = "valkey"
 
 
 def _list_key(origin: str, destination: str, depart_date: str) -> str:
