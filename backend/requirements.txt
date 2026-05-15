@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+requests
+
+# AWS SDK
+boto3
+
+# Cache (Valkey/Redis 호환 클라이언트)
+redis
+
+# 로컬 개발용 — USE_LOCAL=true 일 때만 활성화됨
+# Docker / Java 불필요. 모두 in-process Python 라이브러리.
+fakeredis
+moto[dynamodb,s3]

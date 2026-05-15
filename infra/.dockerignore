@@ -1,0 +1,14 @@
+**/.env
+**/.env.local
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.git/
+**/.gitignore
+**/_sample_json/
+**/_measure_size.py
+**/*.md
+**/docs/
+**/frontend/
+**/k8s/
+flights_*.json

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html class="light" lang="ko">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "secondary":          "#006b5f",
+                        "primary":            "#000000",
+                        "background":         "#f7f9fb",
+                        "on-background":      "#191c1e",
+                        "on-surface-variant": "#45464d",
+                        "surface":            "#f7f9fb"
+                    },
+                    fontFamily: {
+                        "h2":       ["Plus Jakarta Sans"],
+                        "h3":       ["Plus Jakarta Sans"],
+                        "body-md":  ["Inter"],
+                        "label-sm": ["Inter"]
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .fare-badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+        }
+        .timeline-dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: #006b5f;
+            flex-shrink: 0;
+        }
+        .timeline-line {
+            flex: 1;
+            height: 2px;
+            background: #e2e8f0;
+            margin: 0 4px;
+        }
+    </style>
+    <!-- S3 배포 시 이 파일을 실제 URL로 교체 -->
+    <script src="config.js"></script>
+</head>
+<body class="bg-background font-body-md text-on-background">
+
+<!-- 상단 네비게이션 (리스트 페이지와 동일) -->
+<header class="fixed top-0 w-full z-50 bg-white/90 backdrop-blur-md border-b border-slate-100 shadow-sm">
+    <div class="flex items-center justify-between px-8 py-4 max-w-[1280px] mx-auto w-full">
+        <div class="flex items-center gap-8">
+            <a class="text-xl font-extrabold tracking-tighter text-slate-900 font-h2" href="#">TerraGlobal</a>
+            <nav class="hidden md:flex items-center gap-6 text-sm font-medium">
+                <a class="text-orange-600 border-b-2 border-orange-500 pb-1" href="#">항공권 예약</a>
+                <a class="text-slate-600 hover:text-slate-900 transition-all" href="#">추천 여행지</a>
+                <a class="text-slate-600 hover:text-slate-900 transition-all" href="#">특가 상품</a>
+            </nav>
+        </div>
+        <div class="flex items-center gap-4">
+            <span id="exchange-rate" class="text-xs font-semibold text-slate-400 mr-2">1 USD = 1,447 KRW</span>
+            <button class="material-symbols-outlined text-slate-600 p-2 hover:bg-slate-50 rounded-full">account_circle</button>
+        </div>
+    </div>
+</header>
+
+<main class="pt-24 pb-16 max-w-[1280px] mx-auto px-8">
+
+    <!-- 뒤로가기 -->
+    <button onclick="history.back()"
+            class="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors mb-8 group">
+        <span class="material-symbols-outlined text-base group-hover:-translate-x-1 transition-transform">arrow_back</span>
+        항공편 목록으로 돌아가기
+    </button>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <!-- 왼쪽: 항공편 정보 + 운임 규정 -->
+        <div class="lg:col-span-2 space-y-6">
+
+            <!-- 항공편 요약 카드 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="bg-slate-900 px-6 py-4 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <img id="airline-logo"
+                             src="" alt=""
+                             class="w-8 h-8 object-contain rounded-full bg-white p-1"/>
+                        <div>
+                            <p id="airline-name" class="text-white font-bold text-sm"></p>
+                            <p id="flight-no"    class="text-slate-400 text-xs font-mono"></p>
+                        </div>
+                    </div>
+                    <span class="fare-badge bg-secondary/20 text-secondary">이코노미</span>
+                </div>
+
+                <div class="p-6">
+                    <!-- 출발 → 도착 타임라인 -->
+                    <div class="flex items-center gap-4 mb-8">
+                        <div class="text-center min-w-[80px]">
+                            <p id="dep-time" class="text-3xl font-extrabold text-slate-900 leading-none"></p>
+                            <p id="dep-city" class="text-xs font-semibold text-slate-400 mt-1 uppercase tracking-wide"></p>
+                        </div>
+
+                        <div class="flex-1 flex flex-col items-center gap-1">
+                            <p id="duration" class="text-xs font-bold text-slate-400"></p>
+                            <div class="w-full flex items-center">
+                                <div class="timeline-dot"></div>
+                                <div class="timeline-line"></div>
+                                <span class="material-symbols-outlined text-secondary" style="font-size:20px; transform:rotate(90deg)">flight</span>
+                                <div class="timeline-line"></div>
+                                <div class="timeline-dot"></div>
+                            </div>
+                            <p id="stop-info" class="text-xs font-bold text-secondary uppercase"></p>
+                        </div>
+
+                        <div class="text-center min-w-[80px]">
+                            <p id="arr-time" class="text-3xl font-extrabold text-slate-900 leading-none"></p>
+                            <p id="arr-city" class="text-xs font-semibold text-slate-400 mt-1 uppercase tracking-wide"></p>
+                        </div>
+                    </div>
+
+                    <!-- 날짜 / 편명 / 잔여좌석 배지 -->
+                    <div class="flex flex-wrap gap-3">
+                        <div class="flex items-center gap-2 bg-slate-50 rounded-lg px-4 py-2">
+                            <span class="material-symbols-outlined text-slate-400 text-sm">calendar_month</span>
+                            <span id="dep-date" class="text-sm font-bold text-slate-700"></span>
+                        </div>
+                        <div class="flex items-center gap-2 bg-slate-50 rounded-lg px-4 py-2">
+                            <span class="material-symbols-outlined text-slate-400 text-sm">confirmation_number</span>
+                            <span id="flight-no-badge" class="text-sm font-bold text-slate-700 font-mono"></span>
+                        </div>
+                        <div class="flex items-center gap-2 bg-orange-50 rounded-lg px-4 py-2">
+                            <span class="material-symbols-outlined text-orange-500 text-sm">event_seat</span>
+                            <span id="seats-badge" class="text-sm font-bold text-orange-600"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 비행 정보 (더미) -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                <h3 class="text-base font-bold mb-5 flex items-center gap-2 text-slate-900">
+                    <span class="material-symbols-outlined text-secondary">info</span> 비행 정보
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-slate-50 rounded-lg p-4 text-center">
+                        <p class="text-xs font-bold text-slate-400 mb-1">기종</p>
+                        <p class="text-sm font-bold text-slate-800">Boeing 737</p>
+                        <p class="text-[10px] text-slate-400 mt-1">(더미)</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-lg p-4 text-center">
+                        <p class="text-xs font-bold text-slate-400 mb-1">수하물</p>
+                        <p class="text-sm font-bold text-slate-800">23kg × 1개</p>
+                        <p class="text-[10px] text-slate-400 mt-1">(더미)</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-lg p-4 text-center">
+                        <p class="text-xs font-bold text-slate-400 mb-1">기내식</p>
+                        <p class="text-sm font-bold text-slate-800">제공</p>
+                        <p class="text-[10px] text-slate-400 mt-1">(더미)</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-lg p-4 text-center">
+                        <p class="text-xs font-bold text-slate-400 mb-1">좌석 간격</p>
+                        <p class="text-sm font-bold text-slate-800">31인치</p>
+                        <p class="text-[10px] text-slate-400 mt-1">(더미)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 운임 규정 (더미) -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                <h3 class="text-base font-bold mb-5 flex items-center gap-2 text-slate-900">
+                    <span class="material-symbols-outlined text-secondary">gavel</span> 운임 규정
+                    <span class="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">더미 데이터</span>
+                </h3>
+                <div class="space-y-4">
+                    <!-- 취소 규정 -->
+                    <div class="border border-slate-100 rounded-lg overflow-hidden">
+                        <div class="bg-slate-50 px-4 py-3 flex items-center gap-2">
+                            <span class="material-symbols-outlined text-slate-400 text-sm">cancel</span>
+                            <p class="text-sm font-bold text-slate-700">취소 / 환불 규정</p>
+                        </div>
+                        <div class="px-4 py-3 space-y-2 text-sm text-slate-600">
+                            <div class="flex justify-between">
+                                <span class="font-medium">출발 7일 이전</span>
+                                <span class="font-bold text-secondary">취소 수수료 없음</span>
+                            </div>
+                            <div class="flex justify-between border-t border-slate-50 pt-2">
+                                <span class="font-medium">출발 3~7일 전</span>
+                                <span class="font-bold text-slate-800">30,000원 수수료</span>
+                            </div>
+                            <div class="flex justify-between border-t border-slate-50 pt-2">
+                                <span class="font-medium">출발 1~3일 전</span>
+                                <span class="font-bold text-orange-600">50,000원 수수료</span>
+                            </div>
+                            <div class="flex justify-between border-t border-slate-50 pt-2">
+                                <span class="font-medium">출발 당일</span>
+                                <span class="font-bold text-red-600">환불 불가</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- 변경 규정 -->
+                    <div class="border border-slate-100 rounded-lg overflow-hidden">
+                        <div class="bg-slate-50 px-4 py-3 flex items-center gap-2">
+                            <span class="material-symbols-outlined text-slate-400 text-sm">edit_calendar</span>
+                            <p class="text-sm font-bold text-slate-700">날짜 변경 규정</p>
+                        </div>
+                        <div class="px-4 py-3 space-y-2 text-sm text-slate-600">
+                            <div class="flex justify-between">
+                                <span class="font-medium">출발 3일 이전</span>
+                                <span class="font-bold text-secondary">1회 무료 변경</span>
+                            </div>
+                            <div class="flex justify-between border-t border-slate-50 pt-2">
+                                <span class="font-medium">출발 1~3일 전</span>
+                                <span class="font-bold text-slate-800">20,000원 수수료</span>
+                            </div>
+                            <div class="flex justify-between border-t border-slate-50 pt-2">
+                                <span class="font-medium">출발 당일</span>
+                                <span class="font-bold text-red-600">변경 불가</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 가격 요약 + 예약하기 (sticky) -->
+        <div class="lg:col-span-1">
+            <div class="sticky top-28 space-y-4">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                    <h3 class="text-base font-bold mb-5 flex items-center gap-2 text-slate-900">
+                        <span class="material-symbols-outlined text-secondary">receipt_long</span> 결제 금액 요약
+                    </h3>
+
+                    <div class="space-y-3 text-sm mb-4">
+                        <div class="flex justify-between text-slate-600">
+                            <span id="price-base-label">항공요금 (성인 1명)</span>
+                            <span id="price-base" class="font-bold text-slate-900"></span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>유류할증료</span>
+                            <span id="price-surcharge" class="font-bold text-slate-900"></span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>공항세</span>
+                            <span id="price-tax" class="font-bold text-slate-900"></span>
+                        </div>
+                        <div class="border-t border-slate-100 pt-3 flex justify-between font-extrabold text-base">
+                            <span>합계</span>
+                            <div class="text-right">
+                                <p id="price-total-krw" class="text-slate-900 text-lg"></p>
+                                <p id="price-total-usd" class="text-secondary text-sm font-bold"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 인원 수 선택 -->
+                    <div class="flex items-center justify-between border border-slate-100 rounded-lg px-4 py-3 mb-4">
+                        <span class="text-sm font-semibold text-slate-700">인원 수</span>
+                        <div class="flex items-center gap-3">
+                            <button id="guests-minus"
+                                    class="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 text-xl font-bold leading-none select-none">−</button>
+                            <span id="guests-display" class="text-base font-extrabold text-slate-900 w-6 text-center">1</span>
+                            <button id="guests-plus"
+                                    class="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 text-xl font-bold leading-none select-none">+</button>
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">
+                        · 유류할증료 및 공항세는 인원 수 기준 합산됩니다.<br/>
+                        · 실제 결제 금액은 예약 확인 시 변경될 수 있습니다.
+                    </p>
+
+                    <button id="book-btn"
+                            class="w-full bg-primary text-white py-4 rounded-lg font-extrabold text-base hover:bg-slate-800 transition-colors shadow-sm flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-base">credit_card</span>
+                        이 항공편 예약하기
+                    </button>
+                </div>
+
+                <!-- 안내 카드 -->
+                <div class="bg-secondary/5 border border-secondary/20 rounded-xl p-4 text-sm text-secondary">
+                    <p class="font-bold flex items-center gap-1 mb-1">
+                        <span class="material-symbols-outlined text-sm">security</span> 안전한 결제
+                    </p>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        결제는 포트원(PortOne) Mock PG를 통해 처리됩니다.
+                        개인정보는 암호화되어 전송됩니다.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</main>
+
+<footer class="bg-slate-900 text-slate-400 py-12 mt-20">
+    <div class="max-w-[1280px] mx-auto px-8 flex flex-col md:flex-row justify-between items-center gap-6">
+        <span class="text-xl font-bold text-white font-h2">TerraGlobal</span>
+        <p class="text-xs">© 2026 TerraGlobal Travel Service. All rights reserved.</p>
+    </div>
+</footer>
+
+<script>
+/**
+ * ── URL 파라미터 파싱 ─────────────────────────────────────────
+ * 리스트 페이지(flight_list.html)에서 예매하기 버튼 클릭 시
+ * 아래 형태로 이 페이지를 호출:
+ *
+ * flight_detail.html?airline=BX&airlineName=에어부산&flightNo=BX166
+ *   &depTime=16:15&arrTime=18:45&depCity=ICN&arrCity=TYO
+ *   &depDate=2026-07-01&duration=2h 30m
+ *   &priceKrw=249300&priceUsd=173&seats=59
+ */
+const params = new URLSearchParams(window.location.search);
+
+// 파라미터 없으면 더미 기본값 (개발/테스트용)
+const flight = {
+    airline:     params.get('airline')     || 'BX',
+    airlineName: params.get('airlineName') || '에어부산',
+    flightNo:    params.get('flightNo')    || 'BX166',
+    depTime:     params.get('depTime')     || '16:15',
+    arrTime:     params.get('arrTime')     || '18:45',
+    depCity:     params.get('depCity')     || 'ICN',
+    arrCity:     params.get('arrCity')     || 'TYO',
+    depDate:     params.get('depDate')     || '2026-07-01',
+    duration:    params.get('duration')    || '2h 30m',
+    priceKrw:    parseInt(params.get('priceKrw') || '249300'),
+    priceUsd:    parseInt(params.get('priceUsd') || '173'),
+    seats:       parseInt(params.get('seats')    || '59'),
+};
+
+// 인원 수: 리스트 페이지에서 넘어온 guests 파라미터, 범위 1~9 제한
+let guests = Math.max(1, Math.min(9, parseInt(params.get('guests') || '1')));
+
+// ── 예약+결제 서비스 연동 설정 ────────────────────────────────
+// true: 예찬님 서비스 미연동 상태에서 가짜 bookingId로 프론트 동작 검증용
+// false: 실제 서비스 BASE_URL로 POST 전송 (예찬님 서비스 완성 후 false로 변경)
+const USE_BOOKING_MOCK = true;
+const BOOKING_BASE_URL = window.CLOUDTRIP_CONFIG?.BOOKING_BASE ?? 'http://localhost:8001';
+
+// ── DOM 채우기 (항공편 정보) ──────────────────────────────────
+document.getElementById('airline-logo').src =
+    `https://www.gstatic.com/flights/airline_logos/70px/${flight.airline}.png`;
+document.getElementById('airline-logo').alt = flight.airline;
+document.getElementById('airline-name').textContent    = flight.airlineName;
+document.getElementById('flight-no').textContent       = flight.flightNo;
+document.getElementById('flight-no-badge').textContent = flight.flightNo;
+
+document.getElementById('dep-time').textContent = flight.depTime;
+document.getElementById('dep-city').textContent = `${flight.depCity} · ${cityName(flight.depCity)}`;
+document.getElementById('arr-time').textContent = flight.arrTime;
+document.getElementById('arr-city').textContent = `${flight.arrCity} · ${cityName(flight.arrCity)}`;
+
+document.getElementById('duration').textContent  = `${flight.duration} 소요`;
+document.getElementById('stop-info').textContent = '직항';
+
+document.getElementById('dep-date').textContent =
+    new Date(flight.depDate).toLocaleDateString('ko-KR',
+        { year:'numeric', month:'long', day:'numeric', weekday:'short' });
+
+document.getElementById('seats-badge').textContent = `잔여 ${flight.seats}석`;
+
+// ── 가격 계산 (인원 수 반응형) ────────────────────────────────
+const SURCHARGE_UNIT = 45_000;
+const TAX_UNIT       = 28_000;
+const RATE           = 1_447;
+
+function updatePricing() {
+    const baseTotal      = flight.priceKrw * guests;
+    const surchargeTotal = SURCHARGE_UNIT * guests;
+    const taxTotal       = TAX_UNIT * guests;
+    const totalKrw       = baseTotal + surchargeTotal + taxTotal;
+    const totalUsd       = Math.ceil(totalKrw / RATE);
+
+    document.getElementById('price-base-label').textContent  = `항공요금 (성인 ${guests}명)`;
+    document.getElementById('price-base').textContent        = `${baseTotal.toLocaleString()}원`;
+    document.getElementById('price-surcharge').textContent   = `${surchargeTotal.toLocaleString()}원`;
+    document.getElementById('price-tax').textContent         = `${taxTotal.toLocaleString()}원`;
+    document.getElementById('price-total-krw').textContent   = `${totalKrw.toLocaleString()}원`;
+    document.getElementById('price-total-usd').textContent   = `$ ${totalUsd.toLocaleString()}`;
+    document.getElementById('guests-display').textContent    = guests;
+}
+
+updatePricing();
+
+// ── 인원 수 +/- 버튼 ─────────────────────────────────────────
+document.getElementById('guests-minus').addEventListener('click', () => {
+    if (guests > 1) { guests--; updatePricing(); }
+});
+document.getElementById('guests-plus').addEventListener('click', () => {
+    const maxGuests = Math.min(9, flight.seats);
+    if (guests < maxGuests) { guests++; updatePricing(); }
+});
+
+// ── 예약하기 버튼 → POST /api/booking/prepare → booking.html?bookingId ──
+// 전송 body: 식별 키 5개만 (가격/항공사명 등은 예찬님 서비스가 검색 서비스 재조회로 획득)
+document.getElementById('book-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('book-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="material-symbols-outlined text-base" style="animation:spin 1s linear infinite">progress_activity</span>&nbsp;처리 중...';
+
+    try {
+        let bookingId;
+
+        if (USE_BOOKING_MOCK) {
+            // Mock: 예찬님 서비스 미연동 상태에서 프론트 흐름 검증용
+            await new Promise(r => setTimeout(r, 600)); // 네트워크 딜레이 시뮬레이션
+            bookingId = 'ord_mock_' + Math.random().toString(36).slice(2, 10);
+        } else {
+            // 실제: 식별 키 5개만 전송 (가격 변조 방지 — docs/payment-handoff.json 참조)
+            const res = await fetch(`${BOOKING_BASE_URL}/api/booking/prepare`, {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({
+                    origin:      flight.depCity,   // IATA 3자 (예: ICN)
+                    destination: flight.arrCity,   // IATA 3자 (예: TYO)
+                    depDate:     flight.depDate,   // YYYY-MM-DD
+                    depTime:     flight.depTime,   // HH:MM
+                    guests:      guests,           // 1~9 정수
+                }),
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || '예약 준비에 실패했습니다.');
+            }
+            ({ bookingId } = await res.json());
+        }
+
+        // 가격을 URL에 노출하지 않고 bookingId만 전달 (보안 + 발표 포인트)
+        window.location.href = `booking.html?bookingId=${bookingId}`;
+
+    } catch (e) {
+        alert(`오류: ${e.message}`);
+        btn.disabled = false;
+        btn.innerHTML = '<span class="material-symbols-outlined text-base">credit_card</span> 이 항공편 예약하기';
+    }
+});
+
+// ── 도시 코드 → 한글 도시명 매핑 ─────────────────────────────
+function cityName(code) {
+    const map = {
+        ICN: '서울', GMP: '서울', NRT: '도쿄', HND: '도쿄',
+        TYO: '도쿄', KIX: '오사카', OSA: '오사카', FUK: '후쿠오카',
+        CTS: '삿포로', SPK: '삿포로', NGO: '나고야',
+        BKK: '방콕', SIN: '싱가포르', KUL: '쿠알라룸푸르',
+        MNL: '마닐라', SGN: '호치민', HAN: '하노이',
+        DAD: '다낭',  CGK: '자카르타', DPS: '발리',
+        HKG: '홍콩',  TPE: '타이베이', PEK: '베이징',
+        PVG: '상하이', SHA: '상하이', CAN: '광저우',
+        LAX: 'LA',    JFK: '뉴욕',   SFO: '샌프란시스코',
+        SEA: '시애틀', ORD: '시카고', YVR: '밴쿠버',
+        LHR: '런던',  CDG: '파리',   FRA: '프랑크푸르트',
+        AMS: '암스테르담', IST: '이스탄불', FCO: '로마',
+        DXB: '두바이', DOH: '도하',  SYD: '시드니',
+    };
+    return map[code] || code;
+}
+</script>
+</body>
+</html>

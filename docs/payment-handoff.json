@@ -1,0 +1,199 @@
+{
+  "__역할분담": {
+    "항공_검색_서비스_(나)": "항공편 검색·단건 조회·가격 유효성 검증만 담당 (read-only)",
+    "예약결제_서비스_(예찬님)": "임시예약·좌석점유·결제·확정·환불 전부 담당"
+  },
+
+  "__전체_플로우": [
+    "1. 사용자가 flight_list.html에서 항공편 검색 → 항공 검색 서비스 GET /api/flights",
+    "2. 사용자가 항공편 클릭 → Flight_detail.html로 이동",
+    "3. '예약하기' 클릭 → 프론트가 예약결제 서비스로 식별 키만 POST",
+    "4. 예약결제 서비스가 항공 검색 서비스 GET /api/flights?...&time=... 호출 (서버 to 서버)",
+    "5. 예약결제 서비스: 받은 가격으로 좌석 점유 + booking_temp 생성 → bookingId 반환",
+    "6. 클라이언트: booking.html?bookingId=ord_xxx 로 이동",
+    "7. 결제 페이지: 예약결제 서비스 GET /api/booking/{bookingId} → 결제 정보 표시",
+    "8. 결제 완료 콜백 → 예약결제 서비스 POST /api/booking/{bookingId}/confirm"
+  ],
+
+  "__설계원칙": {
+    "가격_변조_방지": "프론트가 가격을 직접 보내지 않음. 모든 가격은 서버 to 서버 호출로만 결정됨.",
+    "신뢰_경계": "항공 검색 서비스 = 가격의 유일한 origin. 다른 서비스는 우리 API로만 가격을 가져갈 수 있음.",
+    "식별_키_표준": "(origin, destination, depDate, depTime) 4-tuple로 모든 항공편 단건 식별 가능"
+  },
+
+  "__엔드포인트_소유": {
+    "항공_검색_서비스_(나)_제공": {
+      "GET /api/flights":          "항공편 검색 결과 리스트 (time 파라미터로 단건 필터링도 가능)",
+      "GET /api/flights/validate": "expires_at 기반 가격 유효성 체크 (예약결제 서비스가 결제 직전 호출)"
+    },
+    "예약결제_서비스_(예찬님)_제공": {
+      "POST /api/booking/prepare":         "임시 예약 생성 (좌석 점유 포함)",
+      "GET  /api/booking/{bookingId}":     "예약 데이터 조회 (결제 페이지용)",
+      "POST /api/booking/{bookingId}/confirm": "결제 완료 → 예약 확정",
+      "POST /api/booking/{bookingId}/release": "결제 실패/이탈 → 좌석 복구"
+    }
+  },
+
+  "__프론트→예약결제_요청_스펙": {
+    "endpoint": "POST {예찬님_서비스_BASE_URL}/api/booking/prepare",
+    "__설명": "프론트는 항공편 식별 키 4개 + 인원수만 보냄. 가격/항공사명 등 부가정보는 절대 안 보냄.",
+    "body": {
+      "origin":      "ICN",
+      "destination": "TYO",
+      "depDate":     "2026-07-01",
+      "depTime":     "16:15",
+      "guests":      1
+    },
+    "response_200": { "bookingId": "ord_a3f9e12b4c5d" },
+    "validation": {
+      "origin":      "IATA 3자 (대문자)",
+      "destination": "IATA 3자 (대문자)",
+      "depDate":     "YYYY-MM-DD",
+      "depTime":     "HH:MM (24시간)",
+      "guests":      "1~9 정수"
+    }
+  },
+
+  "__예약결제→항공검색_단건조회": {
+    "용도": "예약결제 서비스가 prepare 시 항공편 가격·정보를 우리한테서 직접 받아옴 (가격 변조 방지)",
+    "endpoint": "GET {항공검색_BASE_URL}/api/flights",
+    "params": {
+      "origin":      "ICN",
+      "destination": "TYO",
+      "date":        "2026-07-01",
+      "time":        "16:15"
+    },
+    "response_200_샘플": {
+      "origin": "ICN",
+      "destination": "TYO",
+      "date": "2026-07-01",
+      "time": "16:15",
+      "source": "cache",
+      "is_real_api": true,
+      "count": 1,
+      "flights": [
+        {
+          "항공사코드": "BX",
+          "항공사명": "에어부산",
+          "편명": "BX166",
+          "출발시간": "2026-07-01 16:15 (KST)",
+          "도착시간": "2026-07-01 18:45 (KST)",
+          "소요시간": "2시간 30분",
+          "가격_KRW": 249300,
+          "가격_USD": 173,
+          "잔여좌석_초기값": 42,
+          "잔여좌석_표시": "42석",
+          "데이터출처": "실제 API",
+          "경유여부": "직항(더미)",
+          "좌석등급": "이코노미(더미)",
+          "expires_at": "2026-05-15T10:10:00Z",
+          "순번": 1
+        }
+      ]
+    },
+    "에러": {
+      "404": "해당 시간 항공편 없음",
+      "503": "외부 API 데이터 없음"
+    }
+  },
+
+  "__예약결제→항공검색_가격검증": {
+    "용도": "결제 페이지 진입 시(1단계) + 결제 버튼 직전(2단계) — 동일 API 2회 호출",
+    "endpoint": "GET {항공검색_BASE_URL}/api/flights/validate",
+    "params": {
+      "origin":      "ICN",
+      "destination": "TYO",
+      "depDate":     "2026-07-01",
+      "depTime":     "16:15",
+      "priceKrw":    249300
+    },
+    "검증_순서": [
+      "1. DynamoDB GetItem(PK=ICN#TYO, SK=2026-07-01#16:15)",
+      "2. 항목 없음 → not_found",
+      "3. expires_at < 현재시각(UTC) → expired  (TTL 지연 무관, 코드 직접 비교)",
+      "4. 저장 가격 ≠ priceKrw → price_mismatch",
+      "5. 전부 통과 → valid: true"
+    ],
+    "response_valid":   { "valid": true, "origin": "ICN", "destination": "TYO", "depDate": "2026-07-01", "depTime": "16:15", "storedPriceKrw": 249300 },
+    "response_invalid": [
+      { "valid": false, "reason": "not_found" },
+      { "valid": false, "reason": "expired" },
+      { "valid": false, "reason": "price_mismatch", "storedPriceKrw": 249300 }
+    ]
+  },
+
+  "샘플_조회응답_성인1명": {
+    "bookingId": "ord_a3f9e12b4c5d",
+    "flightInfo": {
+      "airline":     "BX",
+      "airlineName": "에어부산",
+      "flightNo":    "BX166",
+      "depTime":     "16:15",
+      "arrTime":     "18:45",
+      "depCity":     "ICN",
+      "arrCity":     "TYO",
+      "depDate":     "2026-07-01",
+      "duration":    "2h 30m"
+    },
+    "pricing": {
+      "__설명":       "모든 금액은 passengers.count 합산 기준. totalKrw를 결제 금액으로 사용할 것",
+      "basePriceKrw": 249300,
+      "basePriceUsd": 173,
+      "surchargeKrw": 45000,
+      "taxKrw":       28000,
+      "perPersonKrw": 322300,
+      "totalKrw":     322300,
+      "totalUsd":     224,
+      "currency":     "KRW"
+    },
+    "passengers": { "count": 1 },
+    "status":     "PENDING",
+    "expiresAt":  "2026-05-12T10:10:00+00:00"
+  },
+
+  "샘플_조회응답_성인2명": {
+    "bookingId": "ord_b7c2d34e5f6a",
+    "flightInfo": {
+      "airline":     "KE",
+      "airlineName": "대한항공",
+      "flightNo":    "KE751",
+      "depTime":     "20:00",
+      "arrTime":     "22:30",
+      "depCity":     "ICN",
+      "arrCity":     "TYO",
+      "depDate":     "2026-07-15",
+      "duration":    "2h 30m"
+    },
+    "pricing": {
+      "basePriceKrw": 329100,
+      "basePriceUsd": 228,
+      "surchargeKrw": 90000,
+      "taxKrw":       56000,
+      "perPersonKrw": 402100,
+      "totalKrw":     804200,
+      "totalUsd":     557,
+      "currency":     "KRW"
+    },
+    "passengers": { "count": 2 },
+    "status":     "PENDING",
+    "expiresAt":  "2026-05-12T10:15:00+00:00"
+  },
+
+  "__에러_케이스": {
+    "404": { "detail": "예약을 찾을 수 없습니다." },
+    "410": { "detail": "예약이 만료되었습니다. 다시 검색해주세요." },
+    "409": { "detail": "잔여 좌석(2석)이 부족합니다." },
+    "503": { "detail": "가격이 만료되었습니다 (검색 서비스 validate 실패)." }
+  },
+
+  "__참고_구현": {
+    "위치":  "backend/routers/_booking_reference.py",
+    "내용":  "항공 검색 서비스가 booking을 담당하던 시절의 인메모리 구현. 예찬님 이관 시 베이스로 활용 가능",
+    "변경필요": [
+      "_store dict → DynamoDB booking_temp 테이블 + TTL 10분",
+      "Redis DECR seats:{flightNo}:{depDate} 추가",
+      "confirm·release 엔드포인트 추가",
+      "PrepareRequest 스키마: 식별 키 5개로 축소 (가격·항공편 메타는 검색 서비스 호출로 획득)"
+    ]
+  }
+}

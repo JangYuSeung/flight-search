@@ -1,0 +1,34 @@
+# 비민감 환경변수 (코드에 영향 주지 않는 운영 파라미터)
+# 민감값(TRAVEL_TOKEN 등)은 secret.yaml 참조
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flight-search-config
+  namespace: cloudtrip
+data:
+  # ── 실행 모드 ──
+  USE_LOCAL: "false"
+
+  # ── AWS 공통 ──
+  AWS_REGION: "ap-south-1"          # dev: ap-south-1 / prod: ap-northeast-2
+
+  # ── DynamoDB ──
+  DYNAMODB_TABLE_FLIGHTS: "flight_prices"
+  # 컨테이너 로컬 전용. EKS에서는 비워둬야 실제 AWS DynamoDB로 라우팅됨.
+  DYNAMODB_ENDPOINT: ""
+
+  # ── S3 ──
+  S3_BUCKET_FLIGHTS: "cloudtrip-flights-cold"
+
+  # ── Valkey (ElastiCache) ──
+  # Terraform output의 Primary Endpoint로 교체
+  VALKEY_HOST: "cloudtrip-valkey.xxxxxx.0001.aps1.cache.amazonaws.com"
+  VALKEY_PORT: "6379"
+
+  # ── 캐시 / 데이터 정책 ──
+  CACHE_TTL_SECONDS: "1800"
+  HOT_DATA_DAYS: "180"
+
+  # ── Uvicorn ──
+  PORT: "8000"
+  UVICORN_WORKERS: "2"

@@ -1,0 +1,27 @@
+# Kustomize 진입점
+#   kubectl apply -k infra/k8s
+#
+# ArgoCD Application의 source.path로 이 디렉토리를 지정하면 GitOps로 배포됨.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: cloudtrip
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - configmap.yaml
+  - secret.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: cloudtrip
+  app.kubernetes.io/managed-by: kustomize
+
+# 이미지 태그를 GitLab CI에서 동적으로 교체할 때:
+#   kustomize edit set image flight-search=...amazonaws.com/ct-ecr-flight_search:<commit-sha>
+images:
+  - name: 458894893383.dkr.ecr.ap-south-1.amazonaws.com/ct-ecr-flight_search
+    newTag: latest

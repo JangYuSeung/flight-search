@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flight-search
+  namespace: cloudtrip
+  labels:
+    app.kubernetes.io/name: flight-search
+    app.kubernetes.io/part-of: cloudtrip
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flight-search
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flight-search
+        app.kubernetes.io/part-of: cloudtrip
+    spec:
+      serviceAccountName: flight-search-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: 458894893383.dkr.ecr.ap-south-1.amazonaws.com/ct-ecr-flight_search:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: flight-search-config
+            - secretRef:
+                name: flight-search-secrets
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false   # uvicorn은 /tmp 등 쓰기 필요
+            capabilities:
+              drop: ["ALL"]
+      # Karpenter spot 노드 활용을 위한 톨러레이션 (필요 시 활성화)
+      # tolerations:
+      #   - key: "karpenter.sh/capacity-type"
+      #     operator: "Equal"
+      #     value: "spot"
+      #     effect: "NoSchedule"
