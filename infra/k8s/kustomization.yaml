@@ -5,7 +5,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: cloudtrip
+namespace: cloud-trip
 
 resources:
   - namespace.yaml
@@ -24,4 +24,4 @@ commonLabels:
 #   kustomize edit set image flight-search=...amazonaws.com/ct-ecr-flight_search:<commit-sha>
 images:
   - name: 458894893383.dkr.ecr.ap-south-1.amazonaws.com/ct-ecr-flight_search
-    newTag: latest
+    newTag: 20260515-v1

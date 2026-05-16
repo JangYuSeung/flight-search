@@ -9,18 +9,35 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 load_dotenv()
 
+# infra.aws를 routers보다 먼저 import해야 boto3 클라이언트가 환경변수 기준으로 초기화됨
+from infra.aws import bootstrap_dynamodb_local_table, DYNAMODB_ENDPOINT
 from routers import flights
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):  # pyright: ignore[reportUnusedParameter]
+    # ── startup ──
+    if DYNAMODB_ENDPOINT:
+        print(f"[startup] DYNAMODB_ENDPOINT={DYNAMODB_ENDPOINT} → DynamoDB Local 모드")
+        bootstrap_dynamodb_local_table()
+    else:
+        print("[startup] 실제 AWS DynamoDB 사용")
+    yield
+    # ── shutdown ──
 
 
 app = FastAPI(
     title="CloudTrip 항공 검색 서비스 API",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -41,6 +58,7 @@ def health_check():
     return {
         "status": "ok",
         "service": "cloudtrip-flight-search",
+        "mode": "dynamodb_local" if DYNAMODB_ENDPOINT else "aws",
     }
 
 

@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: flight-search
-  namespace: cloudtrip
+  namespace: cloud-trip
   labels:
     app.kubernetes.io/name: flight-search
     app.kubernetes.io/part-of: cloudtrip
@@ -29,7 +29,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: app
-          image: 458894893383.dkr.ecr.ap-south-1.amazonaws.com/ct-ecr-flight_search:latest
+          image: 458894893383.dkr.ecr.ap-south-1.amazonaws.com/ct-ecr-flight_search:20260515-v1
           imagePullPolicy: Always
           ports:
             - name: http

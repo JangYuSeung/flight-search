@@ -16,7 +16,7 @@
 관광지·예약+결제·메인 등 다른 팀원 도메인은 인터페이스 수준만 기술하고 깊이 다루지 않음.
 
 **추가 목적**: 이 프로젝트에 적합한 인프라 기술을 고안하고, 현재 결정된 인프라 기술이 정말로 프로젝트에 적합한지, 대체할 수 있는 기술은 없는지 함께 검증하기 위함.
-현재 일부 기술 스택은 확정되지 않고 검토 중인 상태임 — 해당 항목은 `(검토 중)` 으로 표기.
+미확정 항목은 `(검토 중)` 으로 표기.
 
 ---
 
@@ -57,8 +57,8 @@
 항공편 검색
   └─ 편도/왕복 검색, 가격 조회, 잔여좌석 정보 표시 (시드 고정 더미)
       ├─ 외부 API: Travelpayouts /v1/prices/cheap
-      ├─ 캐시 레이어: (검토 중 — ElastiCache for Valkey 또는 대안 기술)
-      └─ 영속 저장: (검토 중 DB) (6개월 이내) + S3 (6개월 이후/과거)
+      ├─ 캐시 레이어: ElastiCache for Valkey (Cluster Mode Disabled)
+      └─ 영속 저장: DynamoDB On-Demand (6개월 이내) + S3 Standard-IA (6개월 이후/과거)
 
 항공편 상세
   └─ 선택한 항공편 요약, 운임 규정(더미), 비행 정보(더미)
@@ -82,7 +82,7 @@
 
 ```
 출발일 기준 분류 (FastAPI 라우터 진입 시점에 코드로 분기)
-  └─ 오늘 ~ 6개월 이내     → 핫 DB (검토 중: DynamoDB / MongoDB) — 자주 조회, TTL 관리
+  └─ 오늘 ~ 6개월 이내     → DynamoDB On-Demand — 자주 조회, expires_at 기반 TTL
   └─ 6개월 이후 (먼 미래)  → S3 Standard-IA (조회 적음, 비용 절감)
   └─ 과거 데이터 (출발 후) → S3 (분석·통계용 아카이브)
 
@@ -177,21 +177,21 @@ GET  /api/flights?origin=&destination=&date=&time=  항공편 리스트(또는 �
                                                      time은 선택, HH:MM 형식
 GET  /api/flights/validate?flightNo=&priceKrw=      expires_at 유효성 체크
                                                      (예약+결제 서비스가 결제 직전 호출)
-GET  /health                                         헬스체크 (mode: local | aws)
+GET  /health                                         헬스체크
 ```
 
 ### 모듈 구조
 ```
 backend/
-├── main.py                    FastAPI 엔트리포인트 + lifespan
+├── main.py                    FastAPI 엔트리포인트
 ├── flight_service.py          API 호출 + 더미 생성 (도메인 로직)
 ├── routers/
 │   ├── flights.py             /api/flights 라우터 (캐시→스토리지→API 3단 폴백)
 │   └── _booking_reference.py  예약/결제 서비스 이관용 참고 코드
 └── infra/
-    ├── aws.py                 boto3/redis 클라이언트 + moto/fakeredis 분기
-    ├── cache.py               캐시 래퍼 (get/set/invalidate)
-    └── storage.py             DB/S3 분기 저장 (is_hot_data로 6개월 기준)
+    ├── aws.py                 boto3 / Valkey(redis 클라이언트) 클라이언트 초기화
+    ├── cache.py               Valkey 캐시 래퍼 (get/set/invalidate)
+    └── storage.py             DynamoDB / S3 분기 저장 (is_hot_data로 6개월 기준)
 ```
 
 ❌ 본 서비스에서 제공하지 않음 (모두 예약+결제 서비스 담당):
@@ -202,21 +202,24 @@ backend/
 
 ---
 
-## 8. 영속 저장소 구조 (DB 확정 전)
+## 8. 영속 저장소 구조 (DynamoDB)
 
-> **DB 검토 중**: DynamoDB 유지 / MongoDB(EC2 직설치 or EKS Pod or Atlas) 중 결정 예정
-> 아래 키 구조·조회 패턴은 DB 확정 후 해당 기술에 맞게 조정.
-> S3 분리 전략(6개월 기준)과 캐시 조회 흐름은 DB가 바뀌어도 그대로 유지.
+> **DB 확정: DynamoDB On-Demand.**
+> MongoDB(EC2/EKS Pod/Atlas) 옵션은 비용·운영부담·발표력 종합 비교 후 기각.
+> 결정 근거 요약: 시나리오 B(100노선·6개월) 기준 월 비용 DynamoDB ≈ $4 vs Atlas M10 ≈ $72 vs StatefulSet ≈ $289.
 
 ```
 flight_prices (항공편 핫 데이터) — 본 서비스 소유
-  논리 키: origin#destination / depart_date#depTime
+  PK = "origin#destination"        (예: "ICN#TYO")
+  SK = "depart_date#depTime"       (예: "2026-07-01#16:15")
   fields: 편명, 항공사코드, 가격_KRW, 출발시간, 도착시간, expires_at, ...
-  TTL: expires_at 기반 자동 만료 (DB 종류에 따라 구현 방식 상이)
+  TTL: 코드에서 expires_at 비교 (DynamoDB TTL 지연 미신뢰).
+       향후 epoch 초 컬럼 추가 시 DynamoDB native TTL로 청소 자동화 가능.
+  Capacity mode: On-Demand (자동 확장, 트래픽 예측 불필요)
 
 조회 패턴:
-  - 리스트: PK="ICN#TYO", SK begins_with "2026-07-01" → 노선·날짜 전체
-  - 단건:  PK="ICN#TYO", SK="2026-07-01#16:15" → 출발시간 매칭 1건
+  - 리스트: PK="ICN#TYO", SK begins_with "2026-07-01" → Query → 노선·날짜 전체
+  - 단건:  PK="ICN#TYO", SK="2026-07-01#16:15"       → GetItem → 1건
 ```
 
 ❌ 본 서비스 소유 아님 (예약+결제 서비스 소유):
@@ -228,8 +231,9 @@ flight_prices (항공편 핫 데이터) — 본 서비스 소유
 
 ## 9. 캐시 전략 (검색 성능 최적화)
 
-> **캐시 기술 검토 중**: ElastiCache for Valkey 외 대안 고민 중.
-> 아래 전략(키 패턴, TTL, 3단 폴백)은 캐시 기술 확정 후에도 그대로 적용.
+> **캐시 확정: ElastiCache for Valkey (Cluster Mode Disabled).**
+> 개발: `cache.t4g.micro` 단일 노드. 운영: Multi-AZ + replica 1 권장.
+> 채택 이유: Redis SSPL 라이선스 회피 + Redis 와이어 호환(코드 변경 0) + Global Datastore로 멀티리전 즉시 확장 가능.
 
 ```
 [검색 요청: origin, destination, date, (선택)time]
@@ -289,20 +293,20 @@ flight_prices (항공편 핫 데이터) — 본 서비스 소유
                 ─ 호스팅 대상: 항공 검색 HTML / 관광지 HTML / 로그인·회원가입 HTML
                 ─ config.js 패턴으로 API 엔드포인트 환경별 분리
 
-DB             : (검토 중) DynamoDB 유지 vs MongoDB 도입 — 항공 검색 핫 데이터용
-                ─ MongoDB 도입 시 옵션:
-                    · EC2 직접 설치  — 관리 부담 있음, 비용 저렴
-                    · EKS Pod       — 운영 복잡도 높음, 기존 인프라 활용
-                    · MongoDB Atlas — 완전 관리형, 비용 높음
-                ─ 공통 요구사항: 핫 데이터(≤6개월) 저장, TTL 자동 만료 필요
-                ─ [멀티리전 확장 포인트] DynamoDB 선택 시 Global Tables로 즉시 확장 가능
+DB             : DynamoDB On-Demand [확정] — 항공 검색 핫 데이터용
+                ─ 채택 근거: MongoDB(EC2/EKS Pod/Atlas) 대비 비용·운영부담 모두 우위
+                    · 시나리오 B(100노선) 월 비용: DynamoDB ≈ $4 / Atlas M10 ≈ $72 / StatefulSet ≈ $289
+                    · 운영 부담: DynamoDB는 서버리스 (HA·백업·확장 자동)
+                ─ 요구사항: 핫 데이터(≤6개월) 저장, expires_at 기반 TTL
+                ─ [멀티리전 확장 포인트] Global Tables로 즉시 Active-Active 가능
                 + RDS (MySQL/PostgreSQL) + RDS Proxy — 회원 정보(users), 예약 이력(bookings_archive)
                 ─ 관광지 콘텐츠(이미지·텍스트)는 DB 미사용 → S3 직접 저장
 
-캐시           : (검토 중) ElastiCache for Valkey 또는 대안 기술
-                ─ 요구사항: 검색 결과 30분 캐시 / JWT Refresh Token / Rate Limit
-                ─ Valkey 고려 이유: Redis SSPL 라이선스 대응, AWS 관리형, Redis 와이어 호환
-                ─ [멀티리전 확장 포인트] Valkey 선택 시 Global Datastore로 즉시 확장 가능
+캐시           : ElastiCache for Valkey [확정] (Cluster Mode Disabled)
+                ─ 개발: cache.t4g.micro 단일 노드 / 운영: Multi-AZ + replica 1
+                ─ 용도: 검색 결과 30분 캐시 / JWT Refresh Token / Rate Limit
+                ─ 채택 근거: Redis SSPL 라이선스 회피 + 와이어 호환(코드 변경 0) + AWS 관리형
+                ─ [멀티리전 확장 포인트] Valkey Global Datastore (1 primary + 최대 2 secondary)
 
 스토리지       : S3
                 ─ 항공 콜드 데이터 (출발일 6개월 이후 / 과거 아카이브)
@@ -313,7 +317,7 @@ DB             : (검토 중) DynamoDB 유지 vs MongoDB 도입 — 항공 검�
                 ─ [멀티리전 확장 포인트] S3 CRR 양방향 복제
 
 데이터 라이프사이클: FastAPI 코드 내 출발일 분기 (Lambda/EventBridge 미사용)
-                ─ ≤ 6개월 → 핫 DB (DynamoDB 또는 MongoDB)
+                ─ ≤ 6개월 → DynamoDB
                 ─ > 6개월 OR 과거 → S3
 
 이벤트스트리밍 : MSK (Managed Streaming for Kafka) — 도메인 간 이벤트 (booking.confirmed, seat.released 등) [확정]
@@ -333,33 +337,61 @@ AI             : AI 챗봇 기능 추가 예정 (아키텍처 설계 집중)
 
 ## 12. 개발 환경 실행
 
+> 본 서비스는 **AWS 전용 런타임**. 로컬 mock(moto/fakeredis) 분기 없음.
+> 따라서 실행 전에 ElastiCache Valkey / DynamoDB `flight_prices` 테이블이 실제로 존재해야 함.
+
+### 12-1. EC2 컨테이너 실행 (개발 테스트)
+
 ```bash
-# 1. 백엔드 의존성 설치 (moto + fakeredis 포함 → Docker/Java 불필요)
-cd backend
-pip install -r requirements.txt
+# 1) 코드 가져오기 + .env 작성 (.env는 git에 안 들어있음)
+git clone https://github.com/JangYuSeung/flight-search.git
+cd flight-search
+cp backend/.env.example backend/.env
+# .env에 다음 5가지 채우기:
+#   TRAVEL_TOKEN, AWS_REGION, DYNAMODB_TABLE_FLIGHTS, S3_BUCKET_FLIGHTS, VALKEY_HOST
 
-# 2. 환경변수 설정 (.env)
-#    USE_LOCAL=true  → moto + fakeredis 자동 활성화 (로컬 인메모리)
-#    USE_LOCAL=false → 실제 AWS 사용 (AWS_REGION, VALKEY_HOST 등 필요)
+# 2) 이미지 빌드 (Dockerfile 빌드 컨텍스트 = repo 루트)
+docker build -f infra/Dockerfile -t cloudtrip/flight-search:dev .
 
-# 3. 백엔드 실행
-python main.py
-# 또는: uvicorn main:app --reload --port 8000
+# 3) 컨테이너 실행
+docker run -d --name flight-search \
+  -p 8080:8000 \
+  --env-file backend/.env \
+  cloudtrip/flight-search:dev
 
-# 프론트엔드: S3 정적 호스팅 또는 로컬 테스트 시 Live Server (포트 5500)
-
-# 항공편 검색 단독 테스트 (AWS 무관, API + 더미만)
-python flight_service.py
+# 4) 동작 검증 (3단 폴백)
+curl http://localhost:8080/health
+curl "http://localhost:8080/api/flights?origin=ICN&destination=TYO&date=2026-08-15"
+#   첫 호출: source=travelpayouts_api  (API → DynamoDB·Valkey 저장)
+#   재호출:  source=valkey             (캐시 HIT)
+#   캐시 비운 후: source=dynamodb       (DynamoDB HIT)
 ```
 
-### 로컬 ↔ AWS 마이그레이션
-.env에서 `USE_LOCAL=false` 로 바꾸고 아래 4가지만 채우면 끝:
-- `AWS_REGION` (개발: ap-south-1 / 운영: ap-northeast-2)
-- 캐시 HOST (확정 기술의 엔드포인트)
-- `DYNAMODB_TABLE_FLIGHTS` / `S3_BUCKET_FLIGHTS` (실제 리소스 이름)
-- AWS 자격증명 (운영: IRSA 권장, 개발: AWS_ACCESS_KEY_ID/SECRET)
+### 12-2. EKS Pod 배포 (운영)
 
-코드 변경 0줄. `infra/aws.py`가 boto3/redis 클라이언트를 자동으로 실제 AWS로 라우팅함.
+ECR에 이미지 push 후 K8s manifest 적용:
+```bash
+kubectl apply -k infra/k8s
+kubectl -n cloud-trip get pods,svc
+```
+
+자세한 manifest 구조: `infra/k8s/` 디렉토리 (namespace / SA(IRSA) / ConfigMap / Secret / Deployment / Service / HPA / Kustomization).
+
+### 12-3. 자격증명 우선순위 (boto3 표준)
+
+1. EKS Pod → **IRSA** (`ServiceAccount`에 IAM Role ARN 어노테이션, 권장)
+2. EC2 → **Instance Profile** (.env의 AWS_ACCESS_KEY는 비워둘 것)
+3. 그 외 → `.env`의 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`
+
+### 12-4. CLI 단독 검증 (선택)
+
+```bash
+# 디폴트: API 데이터 없으면 503으로 중단 (라우터와 동일 정책)
+python backend/flight_service.py
+
+# 더미 생성 로직 자체를 검증하고 싶을 때만 fallback 허용
+ALLOW_DUMMY_FALLBACK=true python backend/flight_service.py
+```
 
 ---
 
@@ -401,7 +433,7 @@ python flight_service.py
 3. 현재 세션 컨텍스트 + 오늘 다른 세션 내용을 종합해 작업 내용 추출
 4. **Notion 하위 페이지 생성** (부모: https://www.notion.so/361e233a8b4d80859614e23c0c5b6f73)
    - 제목: `M.DD` (예: `5.15`)
-   - 섹션: 요약 / 작업항목 표 / 수정 파일 / 결정사항 / 다음 할 일
+   - 섹션: 요약 / 작업항목 표 / 결정사항(이유도 있다면 기재) / 다음 할 일
 5. **Google Docs WBS용 요약 텍스트 출력** (사용자가 수동 붙여넣기)
    ```
    [유승] M.DD

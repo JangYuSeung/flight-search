@@ -4,7 +4,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: flight-search-config
-  namespace: cloudtrip
+  namespace: cloud-trip
 data:
   # ── AWS 공통 ──
   AWS_REGION: "ap-south-1"          # dev: ap-south-1 / prod: ap-northeast-2
