@@ -1,0 +1,59 @@
+// ── Metric Pipeline Test — Grafana Alloy River config ────────────────────
+//
+// 목적: production alloy-values.yaml의 cardinality relabeling 규칙을
+//       K8s 없이 로컬(Docker) 환경에서 검증한다.
+//
+// 검증 방법:
+//   1. static target에 user_id/request_id/trace_id/session_id 라벨을 주입
+//   2. labeldrop 규칙이 해당 라벨을 실제로 제거하는지 Grafana Cloud Mimir에서 확인
+//   3. 로컬 Prometheus(포트 9090)는 동일 타겟을 relabeling 없이 수집 → before/after 비교
+
+// ─── 스크레이프: 테스트 앱 (static target, K8s discovery 대신) ─────────────
+prometheus.scrape "test_app" {
+  targets = [{
+    __address__ = "app:8000",
+    // 생산 환경에서는 K8s pod 라벨로부터 오는 값들.
+    // 여기서는 명시적으로 주입해 labeldrop이 실제 동작하는지 검증.
+    job        = "cloudtrip-metric-test",
+    user_id    = "injected-uid-99999",
+    request_id = "injected-rid-aabbccdd",
+    trace_id   = "injected-tid-11223344",
+    session_id = "injected-sid-xxyyzz00",
+  }]
+  forward_to      = [prometheus.relabel.drop_high_cardinality.receiver]
+  scrape_interval = "15s"
+}
+
+// ─── Cardinality 제어 — production alloy-values.yaml 와 동일한 규칙 ─────────
+//
+// [검증 포인트]
+//   - user_id / request_id / trace_id / session_id : 제거되어야 함
+//   - http_url                                     : 제거되어야 함
+//   - endpoint / job / instance 등                 : 남아있어야 함
+prometheus.relabel "drop_high_cardinality" {
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+  rule {
+    // 라벨 이름이 이 패턴과 일치하면 모두 drop
+    regex  = "user_id|request_id|trace_id|session_id"
+    action = "labeldrop"
+  }
+  rule {
+    // FastAPI instrumentator가 raw URL을 실수로 라벨로 노출할 경우 방어
+    regex  = "http_url"
+    action = "labeldrop"
+  }
+}
+
+// ─── Grafana Cloud Mimir remote_write ────────────────────────────────────
+// WAL은 Alloy가 항상 활성화(--storage.path=/var/lib/alloy 경로 사용).
+// prometheus.remote_write 에는 별도 wal{} 블록이 없다.
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = env("GRAFANA_CLOUD_MIMIR_URL")
+    basic_auth {
+      username = env("GRAFANA_CLOUD_MIMIR_USER")
+      password = env("GRAFANA_CLOUD_MIMIR_TOKEN")
+    }
+  }
+}

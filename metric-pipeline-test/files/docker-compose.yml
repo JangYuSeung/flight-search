@@ -1,0 +1,58 @@
+services:
+  # ── 테스트 앱: FastAPI + prometheus_fastapi_instrumentator ──────────────────
+  app:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: >
+      bash -c "pip install --quiet fastapi uvicorn
+               prometheus_fastapi_instrumentator prometheus_client &&
+               python /app/metrics_producer.py"
+    volumes:
+      - ./metrics_producer.py:/app/metrics_producer.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      retries: 10
+      start_period: 60s   # pip install 대기
+
+  # ── Grafana Alloy: relabeling + Mimir remote_write (주 경로) ────────────────
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - run
+      - --storage.path=/var/lib/alloy  # WAL 경로 (항상 활성화, prometheus.remote_write 용)
+      - /etc/alloy/config.alloy
+    env_file:
+      - .env
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-wal:/var/lib/alloy
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # ── Prometheus: relabeling 전 원본 메트릭 확인용 인스펙터 ────────────────────
+  # SSM 포트포워딩으로 localhost:9090 접근 → Mimir 결과와 before/after 비교
+  # 동일한 고카디널리티 라벨(user_id 등)이 여기서는 남아있어야 함
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.listen-address=0.0.0.0:9090
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  alloy-wal:        # Alloy WAL — 컨테이너 재시작 시 미전송 메트릭 복구
+  prometheus-data:  # Prometheus TSDB

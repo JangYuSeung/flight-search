@@ -1,0 +1,22 @@
+# 로컬 인스펙터 Prometheus — relabeling 없이 원본 메트릭 수집
+# Alloy가 Mimir로 보내는 결과(라벨 제거 후)와 비교해 before/after 검증
+#
+# 검증 방법:
+#   localhost:9090 > Graph > cloudtrip_test_requests_total
+#   → user_id, request_id 라벨이 여기서는 존재해야 함
+#   Grafana Cloud Mimir 에서는 동일 메트릭에 해당 라벨이 없어야 함
+
+global:
+  scrape_interval: 15s
+  scrape_timeout:  10s
+
+scrape_configs:
+  - job_name: cloudtrip-raw
+    static_configs:
+      - targets: ['app:8000']
+        labels:
+          # Alloy 스크레이프와 동일한 라벨 주입 → before/after 비교가 명확해짐
+          user_id:    injected-uid-99999
+          request_id: injected-rid-aabbccdd
+          trace_id:   injected-tid-11223344
+          session_id: injected-sid-xxyyzz00

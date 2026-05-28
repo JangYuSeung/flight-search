@@ -1,0 +1,8 @@
+aws_region    = "ap-south-1"
+instance_type = "t3.micro"
+subnet_id     = ""  # 빈 값이면 default VPC 자동 사용
+
+# Grafana Cloud > Home > My Account > Grafana Stack > Prometheus (Mimir) Details
+gc_mimir_url   = "https://prometheus-prod-XX-prod-XX.grafana.net/api/prom/push"
+gc_mimir_user  = "123456"
+gc_mimir_token = "glc_eyJ..."

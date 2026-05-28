@@ -1,0 +1,41 @@
+#!/bin/bash
+set -eux
+exec > >(tee /var/log/user-data.log) 2>&1
+
+# ── Docker + 유틸 설치 ─────────────────────────────────────────
+dnf update -y
+dnf install -y docker git
+systemctl enable --now docker
+usermod -aG docker ec2-user
+
+# ── Docker Compose v2 플러그인 ─────────────────────────────────
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -SL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m)" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+# ── 작업 디렉터리 구성 ──────────────────────────────────────────
+mkdir -p /opt/test-metrics
+
+# base64 디코딩으로 파일 배치
+echo "${producer_b64}"       | base64 -d > /opt/test-metrics/metrics_producer.py
+echo "${config_alloy_b64}"   | base64 -d > /opt/test-metrics/config.alloy
+echo "${compose_b64}"        | base64 -d > /opt/test-metrics/docker-compose.yml
+echo "${prometheus_yml_b64}" | base64 -d > /opt/test-metrics/prometheus.yml
+
+# Grafana Cloud 자격증명 (.env)
+cat > /opt/test-metrics/.env <<EOF
+GRAFANA_CLOUD_MIMIR_URL=${gc_mimir_url}
+GRAFANA_CLOUD_MIMIR_USER=${gc_mimir_user}
+GRAFANA_CLOUD_MIMIR_TOKEN=${gc_mimir_token}
+EOF
+chmod 600 /opt/test-metrics/.env
+chown -R ec2-user:ec2-user /opt/test-metrics
+
+# ── 파이프라인 시작 (토큰이 있을 때만) ─────────────────────────
+cd /opt/test-metrics
+if [ -n "${gc_mimir_token}" ]; then
+  docker compose up -d
+fi
+
+echo "metric-pipeline-test bootstrap complete"
