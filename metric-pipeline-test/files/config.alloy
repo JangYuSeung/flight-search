@@ -34,8 +34,11 @@ prometheus.relabel "drop_high_cardinality" {
   forward_to = [prometheus.remote_write.grafana_cloud.receiver]
 
   rule {
-    // 라벨 이름이 이 패턴과 일치하면 모두 drop
-    regex  = "user_id|request_id|trace_id|session_id"
+    // exported_* prefix: Prometheus auto-renames app metric labels when
+    // they collide with a target label (e.g. app has user_id AND target
+    // injects user_id → scraped label becomes exported_user_id).
+    // Both plain and exported_ variants must be dropped.
+    regex  = "(exported_)?(user_id|request_id|trace_id|session_id)"
     action = "labeldrop"
   }
   rule {
